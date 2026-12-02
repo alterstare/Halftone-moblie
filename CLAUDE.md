@@ -447,6 +447,11 @@ local converts the query with `toLocalQuery` (quotes off, spaces → _).
 Tag clicks into the search box: if the box still equals the search that ran,
 the first click replaces it, later clicks append (Home searchSeed / Browse
 addToken) — tag1 searched, then tag2, tag3 → "tag2, tag3".
+Way back of a cross-search (2026-11-29): searchOnline / searchComicAuthor /
+searchLocal record `store.crossBack` (where it came from); Android back on the
+result list (or after its own searches popped) goes there as it was, not to the
+full list (`crossGoBack`; Browse also drops its back stack for such a jump).
+Dropped on any other screen (reader excepted), a mode switch or the tab reset.
 
 Remembered view state: home 목록형/격자형 = `settings.homeLayout`, online
 (동인지) list = `settings.browseLayout`; library sort = `defaultSort` (now the

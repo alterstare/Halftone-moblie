@@ -230,6 +230,16 @@ export default function App(): JSX.Element {
     if (view === 'reader' && prevLibView.current !== 'reader') readerFromManage.current = prevLibView.current === 'manage'
     prevLibView.current = view
   }, [view])
+  // A cross-search's way back holds while its result list (or a work opened
+  // from it) is on screen; any other screen or a mode switch drops it.
+  const crossBack = useStore((s) => s.crossBack)
+  const crossMode = useRef<{ nonce: number; mode: string } | null>(null)
+  useEffect(() => {
+    if (!crossBack) return
+    if (crossMode.current?.nonce !== crossBack.nonce) crossMode.current = { nonce: crossBack.nonce, mode: libraryMode }
+    if ((view !== crossBack.to && view !== 'reader') || crossMode.current.mode !== libraryMode)
+      useStore.getState().clearCrossBack()
+  }, [crossBack, view, libraryMode])
   // Exit = always save the session (open tabs) and close — no exit popup.
   const exitSaving = (): void => {
     dropBackground()
@@ -300,6 +310,8 @@ export default function App(): JSX.Element {
         if (tab) useStore.setState((s) => ({ tabs: s.tabs.filter((t) => t.id !== tab.id), activeTabId: null }))
         return
       }
+      // Came here by a cross-search (local ⇄ online) → back to where it started.
+      if ((st.view === 'home' || st.view === 'browse') && st.crossBack?.to === st.view && st.crossGoBack()) return
       if (st.view === 'home') {
         // 즐겨찾기 / 목록 / artist / tag filter or a search → the full list first.
         if (st.filter.kind !== 'all' || st.search) {

@@ -989,9 +989,11 @@ select {
   border-bottom: 1px solid var(--line);
 }
 .reader-head h2 {
-  margin: 0;
   font-size: 16px;
-  line-height: 1; /* tight box so the title's optical center lines up with the buttons */
+  /* Room for descenders (y, g, p — overflow:hidden cut them at line-height 1);
+     the negative margin keeps the bar's height and the title's centering. */
+  line-height: 1.4;
+  margin: -3px 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

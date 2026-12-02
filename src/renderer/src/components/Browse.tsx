@@ -145,6 +145,7 @@ export default function Browse(): JSX.Element {
     onScreen.current = { source: activeSource, page, items, total, anchor: null }
   })
   const firstSource = useRef(true)
+  const crossSeen = useRef(useStore.getState().crossBack?.nonce ?? 0)
   useLayoutEffect(() => {
     if (firstSource.current) {
       firstSource.current = false
@@ -152,6 +153,14 @@ export default function Browse(): JSX.Element {
     }
     if (popping.current) {
       popping.current = false
+      return
+    }
+    // A search brought from elsewhere (cross-search): back leads out, not to
+    // the online list that was here before.
+    const cross = useStore.getState().crossBack
+    if (cross && cross.nonce !== crossSeen.current) {
+      crossSeen.current = cross.nonce
+      stack.current = []
       return
     }
     // A search just ran here → offer it in the library for a moment.
@@ -431,6 +440,8 @@ export default function Browse(): JSX.Element {
   useBackHandler(browseView && thisMode && (favPanel || favMode || searching), () => {
     if (favPanel) return setFavPanel(false)
     if (favMode) return setFavMode(false)
+    // Searches made here pop first; the one a cross-search brought → back there.
+    if (!stack.current.length && useStore.getState().crossBack?.to === 'browse' && useStore.getState().crossGoBack()) return
     const prev = stack.current.pop()
     if (prev) {
       popping.current = true

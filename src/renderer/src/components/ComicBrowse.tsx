@@ -358,6 +358,8 @@ export default function ComicBrowse(): JSX.Element {
   useBackHandler(browseView && thisMode && (!!filterOpen || favMode || filtered), () => {
     if (filterOpen) return setFilterOpen(null)
     if (favMode) return setFavMode(false)
+    // An author search brought from the library → back there.
+    if (useStore.getState().crossBack?.to === 'browse' && useStore.getState().crossGoBack()) return
     setQuery('')
     setGenre('전체')
     setCat('')

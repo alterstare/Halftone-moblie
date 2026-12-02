@@ -299,6 +299,17 @@ interface AppState {
   // Seed for a general-manga online author search, set from a clicked author
   // name elsewhere (reader header / card). ComicBrowse consumes it on change.
   comicAuthorSeed: { name: string; nonce: number } | null
+  // A cross-search (local ⇄ online) jumped from `from` to `to`: Android back on
+  // `to` returns to `from` as it was, not to the full list. `nonce` tells the
+  // online list the new search came from outside (not one of its own).
+  crossBack: {
+    from: { view: View; activeTabId: string | null; libraryMode: 'doujin' | 'normal' }
+    to: 'home' | 'browse'
+    nonce: number
+  } | null
+  // Back along crossBack (false if there is none).
+  crossGoBack: () => boolean
+  clearCrossBack: () => void
   onlineProgress: Record<string, { scrollTop: number; pageIdx: number }>
   // Reader left-list UI state per tab (search box, query, page) — see useTabState.
   sideState: Record<string, Record<string, unknown>>
@@ -606,6 +617,20 @@ function splitInto(st: AppState, src: PaneSrc): Partial<AppState> {
 // Route a navigation through the unsaved-settings guard: if the user is in
 // Settings with unsaved edits, stash the navigation for the confirm modal instead
 // of running it now.
+// Where a cross-search jumps from (store.crossBack). A search started on the
+// destination itself is not a jump: the way back stays as it was.
+let crossNonce = 0
+function crossJump(st: AppState, to: 'home' | 'browse'): Pick<AppState, 'crossBack'> {
+  if (st.view === to) return { crossBack: st.crossBack }
+  return {
+    crossBack: {
+      from: { view: st.view, activeTabId: st.activeTabId, libraryMode: st.libraryMode },
+      to,
+      nonce: ++crossNonce
+    }
+  }
+}
+
 function guardLeave(get: () => AppState, set: (p: Partial<AppState>) => void, nav: () => void): void {
   const s = get()
   if (s.view === 'settings' && s.settingsDirty) {
@@ -737,6 +762,22 @@ export const useStore = create<AppState>((set, get) => ({
   browsePage: 0,
   browseTopNonce: 0,
   comicAuthorSeed: null,
+  crossBack: null,
+  crossGoBack: () => {
+    const st = get()
+    const c = st.crossBack
+    if (!c) return false
+    // A reader whose tab has closed since → the library home.
+    const ok = c.from.view !== 'reader' || st.tabs.some((t) => t.id === c.from.activeTabId)
+    set({
+      crossBack: null,
+      view: ok ? c.from.view : 'home',
+      activeTabId: ok ? c.from.activeTabId : null,
+      libraryMode: c.from.libraryMode
+    })
+    return true
+  },
+  clearCrossBack: () => set({ crossBack: null }),
   onlineProgress: {},
   sideState: {},
   readProgress: {},
@@ -795,8 +836,9 @@ export const useStore = create<AppState>((set, get) => ({
   // A plain number (jump to top / page change) drops the anchor.
   setHomeScroll: (n, anchor) => set({ homeScroll: n, homeAnchor: anchor ?? null }),
   setHomePage: (n) => set({ homePage: n }),
-  scrollHomeTop: () => set((st) => ({ homeScroll: 0, homeAnchor: null, homeTopNonce: st.homeTopNonce + 1 })),
-  scrollBrowseTop: () => set((st) => ({ browseTopNonce: st.browseTopNonce + 1 })),
+  // (A reset also forgets the way back of a cross-search.)
+  scrollHomeTop: () => set((st) => ({ homeScroll: 0, homeAnchor: null, homeTopNonce: st.homeTopNonce + 1, crossBack: null })),
+  scrollBrowseTop: () => set((st) => ({ browseTopNonce: st.browseTopNonce + 1, crossBack: null })),
 
   recordNav: () =>
     set((st) => {
@@ -1874,6 +1916,7 @@ export const useStore = create<AppState>((set, get) => ({
   searchOnline: (query) =>
     guardLeave(get, set, () =>
       set({
+        ...crossJump(get(), 'browse'),
         view: 'browse',
         libraryMode: 'doujin', // online browse is the doujin gallery index
         browsePage: 0,
@@ -1883,7 +1926,7 @@ export const useStore = create<AppState>((set, get) => ({
     ),
   searchLocal: (query) =>
     guardLeave(get, set, () => {
-      set({ view: 'home', libraryMode: 'doujin', activeTabId: null, filter: { kind: 'all' } })
+      set({ ...crossJump(get(), 'home'), view: 'home', libraryMode: 'doujin', activeTabId: null, filter: { kind: 'all' } })
       set({ search: query })
     }),
   addFavoriteTag: async (tag) => {
@@ -1910,6 +1953,7 @@ export const useStore = create<AppState>((set, get) => ({
   // Jump to general-manga online browse and run an author search for `name`.
   searchComicAuthor: (name) =>
     set((st) => ({
+      ...crossJump(st, 'browse'),
       view: 'browse',
       libraryMode: 'normal',
       comicAuthorSeed: { name, nonce: (st.comicAuthorSeed?.nonce ?? 0) + 1 }
