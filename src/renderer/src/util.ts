@@ -216,7 +216,9 @@ export function sortWorks(
       // Actually-last-opened first; never-opened (null) sink to the bottom.
       return arr.sort((a, b) => (b.lastViewedAt ?? 0) - (a.lastViewedAt ?? 0) || titleCmp(a, b))
     case 'rank':
-      return arr.sort((a, b) => b.rank - a.rank || b.viewCount - a.viewCount || titleCmp(a, b))
+      // Ties by title, not views: opening a work bumps its viewCount, which
+      // moved it within its star group (often to another page) on the way back.
+      return arr.sort((a, b) => b.rank - a.rank || titleCmp(a, b))
     case 'views':
       return arr.sort((a, b) => b.viewCount - a.viewCount || titleCmp(a, b))
     case 'title':

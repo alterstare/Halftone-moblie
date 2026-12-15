@@ -29,6 +29,15 @@ import { getFavSummary, useFavSummaries } from '../favSummaries'
 import { useNas, displayPath } from '../nas'
 import { useLibraryRoots } from '../rootFilter'
 
+// 언어 분류 rows. 자체 번역 (self) = a copy saved by 번역 편집기 › 사본으로 저장,
+// named "<title> (번역)" (" (n)" when the name was taken): its own row.
+type LangKey = LangCat | 'self'
+const LANG_CATS: LangKey[] = ['korean', 'self', 'english', 'japanese', 'other']
+const LANG_LABELS: Record<LangKey, string> = { ...LANG_CAT_LABELS, self: `${LANG_CAT_LABELS.korean} (자체)` }
+const SELF_TRANS = /\(번역\)(?: \(\d+\))?$/
+// The folder name, or the title (a merged work's folder is its parent).
+const selfTrans = (w: Work): boolean => SELF_TRANS.test(w.title) || (!w.sources && SELF_TRANS.test(w.path.split(/[\\/]/).pop() ?? ''))
+
 // Page + position of each library list state (resetKey), most recent last.
 const listPositions = new Map<string, { page: number; anchor: ListAnchor }>()
 function rememberPosition(key: string, p: { page: number; anchor: ListAnchor }): void {
@@ -258,8 +267,14 @@ export default function Home(): JSX.Element {
   const rootLabel = (r: string): string => displayPath(r, nasConns).replace(/^\/storage\/emulated\/0\//, '')
 
   // Category filter: choose whether coded / uncoded works appear, and which
-  // languages. Works with unknown (null) language always pass the language gate.
-  const allLang = langFilter.korean && langFilter.english && langFilter.japanese && langFilter.other
+  // languages. Works with unknown (null) language show only while 전체 (every
+  // language on) is checked; 자체 번역 copies go by their own row.
+  const allLang = langFilter.korean && langFilter.english && langFilter.japanese && langFilter.other && langFilter.self !== false
+  const langPass = (lang: string | null, self = false): boolean => {
+    if (self) return langFilter.self !== false
+    const lc = langCategory(lang)
+    return lc === null ? allLang : langFilter[lc]
+  }
   const allGroups = modeGroups.every((g) => groupFilter[g.id] !== false) && showUngrouped
   const categoryWorks = useMemo(
     () =>
@@ -267,8 +282,7 @@ export default function Home(): JSX.Element {
         // Normal mode hides the coded/language chips → don't let their state filter.
         if (libraryMode !== 'normal') {
           if (!(w.code ? showCoded : showUncoded)) return false
-          const lc = langCategory(w.language)
-          if (lc !== null && !langFilter[lc]) return false
+          if (!langPass(w.language, selfTrans(w))) return false
         }
         if (!allRoots) {
           const r = rootOf(w)
@@ -389,14 +403,13 @@ export default function Home(): JSX.Element {
   // The 분류 panel (작품 coded/uncoded · 언어 · 그룹) applies to the online
   // favorite cards too, like to the local works: they're coded doujin works,
   // their language comes from the entry (or its fetched summary; unknown
-  // passes), and they belong to no group (= 그룹 없음) and no folder (hidden
+  // only under 전체), and they belong to no group (= 그룹 없음) and no folder (hidden
   // while 폴더 분류 is narrowed).
   const passesCategory = (f: OnlineFav): boolean => {
     if (!allRoots) return false
     if (normal) return true
     if (!showCoded) return false
-    const lc = langCategory(f.language ?? getFavSummary(f.code)?.language ?? null)
-    if (lc !== null && !langFilter[lc]) return false
+    if (!langPass(f.language ?? getFavSummary(f.code)?.language ?? null)) return false
     return showUngrouped
   }
   // Unified favorites view: online favorites NOT in the library show as online
@@ -993,14 +1006,22 @@ export default function Home(): JSX.Element {
                 <section className="class-sec">
                   <h3>언어 분류</h3>
                   <div className="cat-panel inline">
-                      {(['korean', 'english', 'japanese', 'other'] as LangCat[]).map((c) => (
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={allLang}
+                          onChange={(e) => LANG_CATS.forEach((c) => setLangFilter(c, e.target.checked))}
+                        />
+                        전체
+                      </label>
+                      {LANG_CATS.map((c) => (
                         <label key={c}>
                           <input
                             type="checkbox"
-                            checked={langFilter[c]}
+                            checked={langFilter[c] !== false}
                             onChange={(e) => setLangFilter(c, e.target.checked)}
                           />
-                          {LANG_CAT_LABELS[c]}
+                          {LANG_LABELS[c]}
                         </label>
                       ))}
                   </div>

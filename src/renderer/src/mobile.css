@@ -3287,6 +3287,12 @@ body.focus-hide-tabs .app.focus-reader > .mtabbar {
 .mm-cross:not(.show) .mm-cross-ok {
   pointer-events: none;
 }
+/* Cloudflare check pending (the scraper's window is up): the same bottom bar,
+   text only, shown until it passes. */
+.mm-cross.cf-note {
+  z-index: 9999;
+  padding: 8px 16px;
+}
 
 /* ===== Confirm / notice dialogs — Halftone mobile style (every app; rule in
    ~/.claude/CLAUDE.md): the title big and left-aligned at the top, the

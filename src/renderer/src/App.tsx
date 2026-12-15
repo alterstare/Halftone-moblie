@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { JSX } from 'react'
-import { useStore, resumeDownloads } from './store'
+import { useStore, resumeDownloads, readerReturnView } from './store'
 import type { OnlineSort } from '../../shared/ipc'
 import { isNarrow, isTouch, sidebarBtnMode } from './mobile'
 import MobileTabBar from './components/MobileTabBar'
@@ -222,13 +222,8 @@ export default function App(): JSX.Element {
   }
   // The library list (local home / online browse) last shown — where back leads.
   const lastLibView = useRef<'home' | 'browse'>('home')
-  // A work opened from 관리 (열기) → closing it with back returns to 관리.
-  const readerFromManage = useRef(false)
-  const prevLibView = useRef(view)
   useEffect(() => {
     if (view === 'home' || view === 'browse') lastLibView.current = view
-    if (view === 'reader' && prevLibView.current !== 'reader') readerFromManage.current = prevLibView.current === 'manage'
-    prevLibView.current = view
   }, [view])
   // A cross-search's way back holds while its result list (or a work opened
   // from it) is on screen; any other screen or a mode switch drops it.
@@ -304,8 +299,11 @@ export default function App(): JSX.Element {
           return
         }
         if (tab && st.popOnlineBack(tab.id)) return
-        // Otherwise close the tab and go to the library list (or back to 관리).
-        if (readerFromManage.current) st.goManage(st.manageMode)
+        // Otherwise close the tab and go to the library list (or back to 기록 /
+        // 관리 when the work was opened there — store.readerReturnView).
+        const from = readerReturnView()
+        if (from === 'manage') st.goManage(st.manageMode)
+        else if (from === 'history') st.goHistory()
         else toLibrary()
         if (tab) useStore.setState((s) => ({ tabs: s.tabs.filter((t) => t.id !== tab.id), activeTabId: null }))
         return
@@ -372,8 +370,8 @@ export default function App(): JSX.Element {
       <GlanceOverlay />
       <LockPrompt />
       {cfChallenge && (
-        <div className="cf-banner">
-          🔒 사이트 인증이 필요합니다. 방금 뜬 창에서 “사람인지 확인”을 완료해 주세요. 완료되면 자동으로 진행됩니다.
+        <div className="mm-cross show cf-note">
+          <span>인증창에서 인증</span>
         </div>
       )}
       {askAddr && (
