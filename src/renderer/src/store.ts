@@ -278,7 +278,7 @@ interface AppState {
   popularRanks: Record<string, number> | null
   showCoded: boolean
   showUncoded: boolean
-  langFilter: { korean: boolean; english: boolean; japanese: boolean; other: boolean; self: boolean } // self = 자체 번역
+  langFilter: { korean: boolean; english: boolean; japanese: boolean; other: boolean; self: boolean; none?: boolean } // self = 자체 번역, none = 미분류 (no language)
   groupFilter: Record<string, boolean> // group id -> shown (missing = shown)
   showUngrouped: boolean
   rootFilter: Record<string, boolean> // library folder -> shown (missing = shown)
@@ -471,7 +471,7 @@ interface AppState {
   setPopularRanks: (r: Record<string, number>) => void
   setShowCoded: (b: boolean) => void
   setShowUncoded: (b: boolean) => void
-  setLangFilter: (cat: 'korean' | 'english' | 'japanese' | 'other' | 'self', on: boolean) => void
+  setLangFilter: (cat: 'korean' | 'english' | 'japanese' | 'other' | 'self' | 'none', on: boolean) => void
   setGroupFilter: (id: string, on: boolean) => void
   setShowUngrouped: (b: boolean) => void
   setRootFilter: (root: string, on: boolean) => void
@@ -760,7 +760,7 @@ export const useStore = create<AppState>((set, get) => ({
   popularRanks: null,
   showCoded: true,
   showUncoded: true,
-  langFilter: { korean: true, english: true, japanese: true, other: true, self: true },
+  langFilter: { korean: true, english: true, japanese: true, other: true, self: true, none: true },
   groupFilter: {},
   showUngrouped: true,
   rootFilter: {},
@@ -1550,7 +1550,7 @@ export const useStore = create<AppState>((set, get) => ({
     set({
       showCoded: true,
       showUncoded: true,
-      langFilter: { korean: true, english: true, japanese: true, other: true, self: true },
+      langFilter: { korean: true, english: true, japanese: true, other: true, self: true, none: true },
       groupFilter: {},
       showUngrouped: true,
       rootFilter: {}
