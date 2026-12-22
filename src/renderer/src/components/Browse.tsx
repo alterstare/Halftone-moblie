@@ -24,7 +24,7 @@ import MoreClamp from './MoreClamp'
 import { ArtistLinks } from './ArtistLinks'
 import TileBar, { CompactBar } from './TileBar'
 import CardMore from './CardMore'
-import { useSelection, SelBox, SelectBar, usePullRefresh, LibraryFab, useSwipeNav, useBackHandler } from './libraryTools'
+import { useSelection, SelBox, SelectBar, usePullRefresh, LibraryFab, useSwipeNav, useBackHandler, openDoujinCode } from './libraryTools'
 import { captureAnchor, restoreAnchor, useKeepAliveScroll, type ListAnchor } from '../scrollRestore'
 import { showCrossSearch, toLocalQuery } from '../crossToast'
 import { isNarrow } from '../mobile'
@@ -502,6 +502,7 @@ export default function Browse(): JSX.Element {
         onRefresh={() => void refresh()}
         onSelect={sel.start}
         pager={pager}
+        onCode={(c) => void openDoujinCode(c, false)}
       />
       <FloatSearch
         scroller={rootRef}

@@ -136,7 +136,7 @@ and port the same way (renderer copied, main changes hand-ported to src/backend)
   `components/libraryTools.tsx`: `usePullRefresh` (children slide by --ptr,
   spinner above the search box; Home = page 1 + list reload (no scan), online = page
   1 + reloadKey fetch), `LibraryFab` (portaled round +, hides on scroll down,
-  drop-up 새로고침 / 작품 선택 / 페이지 이동 — `pager` prop, a number dialog that jumps the screen's list page; 일반 만화 online has no total, so any number, overshoot lands on the last), `useSelection` + `SelectBar` (fixed to the bottom edge, portaled; 전체
+  drop-up 새로고침 / 작품 선택 / 페이지 이동 / 작품 번호로 검색 (doujin Home + Browse, `onCode` → `openDoujinCode`: Home opens the library copy if one has that code, else the online reader; unknown code → toast) — `pager` prop, a number dialog that jumps the screen's list page; 일반 만화 online has no total, so any number, overshoot lands on the last), `useSelection` + `SelectBar` (fixed to the bottom edge, portaled; 전체
   선택 · 해제 | 삭제(local) / 다운로드(online, sequential) | ×) — cards carry
   `data-sel` + checkbox via `useSel`/`SelBox`; Android back ends selection
   (`popBack`).
@@ -310,6 +310,14 @@ and port the same way (renderer copied, main changes hand-ported to src/backend)
     Plain WebView UA, no doc-start overrides (Cloudflare blocks a UA / client-hint
     mismatch or a patched navigator). JS drives it via
     comicLoad/comicState/comicEval (`backend/lib/comic.ts`).
+    Challenge loop fix (2026-12-23, like the desktop's): `comicState().challenge`
+    is known natively (main document `cf-mitigated` via onReceivedHttpError,
+    or the page title) and `probe()` never evals script in a challenge page —
+    300ms JS polling got the fresh cf_clearance rejected on the next load.
+    `ensure()` shows the overlay when there is no clearance OR the challenge
+    lingers > 5s (a stale cookie used to keep it hidden while the content-stall
+    reload re-armed it), never reloads during it, and skips `checkpoint()` so
+    no newer task navigates the page away mid-challenge.
 - Data: app-private files dir (settings/works/online json, thumbs). First run
   sets download dirs to `Download/MangaManager/{doujin,manga}`.
   `settings.hideFromGallery` (default on, 설정 › 폴더): `backend/gallery.ts` keeps a

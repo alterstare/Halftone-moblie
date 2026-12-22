@@ -12,7 +12,7 @@ import { langCategory, LANG_CAT_LABELS, type LangCat } from '../../../shared/lan
 import Caret from './Caret'
 import { GridIcon, MenuIcon, FavoriteIcon, AddIcon, CloseIcon, SortIcon, DeleteIcon, MergeTypeIcon } from './icons'
 import { mergeWorks, canMerge } from '../merge'
-import { useSelection, SelectionProvider, SelectBar, usePullRefresh, LibraryFab, useSwipeNav } from './libraryTools'
+import { useSelection, SelectionProvider, SelectBar, usePullRefresh, LibraryFab, useSwipeNav, openDoujinCode } from './libraryTools'
 import Dropdown from './Dropdown'
 import WorkGridCard from './WorkGridCard'
 import SeriesGridCard from './SeriesGridCard'
@@ -783,6 +783,7 @@ export default function Home(): JSX.Element {
         onRefresh={() => void refresh()}
         onSelect={sel.start}
         pager={pager}
+        onCode={libraryMode === 'doujin' ? (c) => void openDoujinCode(c, true) : undefined}
       />
       {mergeAsk && (
         <div className="exit-backdrop" onClick={() => setMergeAsk(null)}>

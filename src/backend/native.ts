@@ -105,6 +105,7 @@ export interface MMPlugin {
     errorDesc: string
     url: string
     visible: boolean
+    challenge: boolean // the page is a Cloudflare challenge (known natively)
   }>
   comicEval(o: { script: string }): Promise<{ json: string }>
   comicShow(o: { title?: string }): Promise<void>

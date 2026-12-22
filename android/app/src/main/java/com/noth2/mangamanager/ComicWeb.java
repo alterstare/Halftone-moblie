@@ -12,7 +12,9 @@ import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceError;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -27,6 +29,7 @@ import com.getcapacitor.JSObject;
 
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.concurrent.ConcurrentHashMap;
 
 // The comic scraper: a second WebView that lives BEHIND the app's WebView (so it
@@ -66,6 +69,17 @@ final class ComicWeb {
     private volatile int errorCode;
     private volatile String errorDesc = "";
     private volatile String currentUrl = "";
+    // True while the page shown is a Cloudflare challenge, known natively — from
+    // the main document's `cf-mitigated` header (onReceivedHttpError, at the
+    // response — before onPageStarted of that page, which takes it over) or
+    // its title — so JS never has
+    // to probe it: evaluating script in the challenge page every 300ms made
+    // Cloudflare issue cf_clearance and reject it on the very next load, an
+    // endless check (desktop 2026-10-09, here 2026-12-23).
+    private volatile String cfPending = "";
+    private volatile boolean cfPage;
+    private static final Pattern CF_TITLE =
+        Pattern.compile("just a moment|잠시만|확인 중|attention required|사람인지 확인", Pattern.CASE_INSENSITIVE);
 
     private final Map<String, Callback> pending = new ConcurrentHashMap<>();
 
@@ -169,6 +183,8 @@ final class ComicWeb {
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 startedSeq = loadingSeq;
+                cfPage = url != null && url.equals(cfPending);
+                cfPending = "";
                 currentUrl = url;
             }
 
@@ -184,6 +200,13 @@ final class ComicWeb {
                 if (startedSeq != navSeq) return;
                 committed = true;
                 currentUrl = url;
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView view, WebResourceRequest req, WebResourceResponse res) {
+                if (!req.isForMainFrame() || res.getResponseHeaders() == null) return;
+                for (String k : res.getResponseHeaders().keySet())
+                    if (k != null && k.equalsIgnoreCase("cf-mitigated")) cfPending = req.getUrl().toString();
             }
 
             @Override
@@ -203,6 +226,12 @@ final class ComicWeb {
                 String scheme = req.getUrl().getScheme();
                 // Keep http(s) navigation inside; drop intent:/market: etc. (ads).
                 return scheme == null || !(scheme.equals("http") || scheme.equals("https"));
+            }
+        });
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onReceivedTitle(WebView view, String title) {
+                if (title != null && CF_TITLE.matcher(title).find()) cfPage = true;
             }
         });
         // Behind the app's WebView: index 0 = drawn first = covered.
@@ -237,6 +266,7 @@ final class ComicWeb {
     int load(String url) {
         final int seq = ++navSeq;
         committed = false;
+        cfPending = "";
         errorCode = 0;
         errorDesc = "";
         ui.post(() -> {
@@ -255,6 +285,7 @@ final class ComicWeb {
         o.put("errorDesc", errorDesc);
         o.put("url", currentUrl);
         o.put("visible", visible);
+        o.put("challenge", cfPage);
         return o;
     }
 

@@ -4,7 +4,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { JSX, ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { AddIcon, RefreshIcon, ArrowUpIcon, ArrowDownIcon, ChecklistIcon, NumbersIcon, SelectAllIcon, DeselectIcon, CloseIcon, CheckMarkIcon } from './icons'
+import { useStore } from '../store'
+import { showToast } from '../toast'
+import { workCodes } from '../../../shared/types'
+import { AddIcon, RefreshIcon, ArrowUpIcon, ArrowDownIcon, ChecklistIcon, NumbersIcon, TagIcon, SelectAllIcon, DeselectIcon, CloseIcon, CheckMarkIcon } from './icons'
 
 // ---------- selection ----------
 
@@ -448,6 +451,19 @@ export function usePullRefresh(
 
 // ---------- floating + button ----------
 
+// 작품 번호로 검색: open a doujin gallery by its code — the library copy when
+// `local` and one exists, else the online reader (title from its summary).
+export async function openDoujinCode(code: string, local: boolean): Promise<void> {
+  const st = useStore.getState()
+  if (local) {
+    const w = st.works.find((x) => (x.library ?? 'doujin') === 'doujin' && workCodes(x).includes(code))
+    if (w) return st.openTab(w.id)
+  }
+  const sum = (await window.api.doujinSummaries([code]).catch(() => []))[0]
+  if (!sum) return showToast(`${code}번 작품을 찾을 수 없습니다`)
+  st.openOnline({ code, title: sum.title, artist: sum.artists.join(', ') || null })
+}
+
 // Round + at the bottom right (portaled, shown only while `active`). Hides on
 // scroll down, comes back on scroll up. Tap → a menu rises above it.
 export function LibraryFab({
@@ -455,7 +471,8 @@ export function LibraryFab({
   scrollRef,
   onRefresh,
   onSelect,
-  pager
+  pager,
+  onCode
 }: {
   active: boolean
   scrollRef: RefObject<HTMLElement | null>
@@ -463,10 +480,14 @@ export function LibraryFab({
   onSelect: () => void
   // 페이지 이동: the screen's list paging (0-based; lastPage -1 = unknown).
   pager?: { page: number; lastPage: number; onPage: (p: number) => void }
+  // 작품 번호로 검색 (doujin lists): called with the typed gallery code.
+  onCode?: (code: string) => void
 }): JSX.Element | null {
   const [hidden, setHidden] = useState(false)
   const [open, setOpen] = useState(false)
   const [jump, setJump] = useState<string | null>(null) // 페이지 이동 dialog input
+  const [code, setCode] = useState<string | null>(null) // 작품 번호로 검색 dialog input
+  const codeForm = useRef<HTMLFormElement>(null)
   useEffect(() => {
     const el = scrollRef.current
     if (!el || !active) return
@@ -538,6 +559,12 @@ export function LibraryFab({
               <span>페이지 이동</span>
             </button>
           )}
+          {onCode && (
+            <button className="fab-item" onClick={pick(() => setCode(''))}>
+              <TagIcon />
+              <span>작품 번호로 검색</span>
+            </button>
+          )}
         </div>
         <button className={`fab ${open ? 'open' : ''}`} onClick={() => setOpen((o) => !o)} title="메뉴">
           <AddIcon />
@@ -583,6 +610,43 @@ export function LibraryFab({
                 이동
               </button>
               <button className="exit-btn ghost" onClick={() => setJump(null)}>
+                취소
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {code !== null && onCode && (
+        <div className="exit-backdrop" onClick={() => setCode(null)}>
+          <div className="exit-modal compact page-jump" onClick={(e) => e.stopPropagation()}>
+            <h3 className="exit-title">작품 번호로 검색</h3>
+            <form
+              ref={codeForm}
+              className="page-jump-row"
+              onSubmit={(e) => {
+                e.preventDefault()
+                const c = code.replace(/\D/g, '')
+                if (!c) return
+                setCode(null)
+                onCode(c)
+              }}
+            >
+              <input
+                className="field-input"
+                type="text"
+                inputMode="numeric"
+                enterKeyHint="search"
+                placeholder="작품 번호"
+                autoFocus
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </form>
+            <div className="exit-actions">
+              <button className="exit-btn primary" onClick={() => codeForm.current?.requestSubmit()}>
+                검색
+              </button>
+              <button className="exit-btn ghost" onClick={() => setCode(null)}>
                 취소
               </button>
             </div>

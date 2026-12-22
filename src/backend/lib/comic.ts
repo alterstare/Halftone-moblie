@@ -206,7 +206,15 @@ async function evalRaw<T>(script: string): Promise<T> {
   return r.v as T
 }
 
-const probe = (): Promise<Probe | null> => withTimeout(evalRaw<Probe | null>(PROBE), 6000, null)
+// A Cloudflare challenge page is never probed with script: ComicWeb knows it
+// natively (cf-mitigated header / title). Evaluating script in it every 300ms
+// made Cloudflare issue cf_clearance and reject it on the very next load — an
+// endless check (same as the desktop, 2026-10-09; here 2026-12-23).
+const probe = async (): Promise<Probe | null> => {
+  const st = await MM.comicState()
+  if (st.challenge) return { challenge: true, ready: false, url: st.url }
+  return withTimeout(evalRaw<Probe | null>(PROBE), 6000, null)
+}
 
 // Navigate, settle, and clear any CF challenge (showing the window so the user
 // can solve it by hand). Resolves once real content is present.
@@ -264,11 +272,15 @@ async function ensure(url: string, needContent: boolean, force = false): Promise
       failed = await navigate(url, retries)
     }
     let contentRetried = false
+    let challengeSince = 0
+    let challenged = false
     const start = Date.now()
     if (!failed) status('페이지를 읽는 중…')
     for (let first = true; ; first = false) {
       if (!first) await delay(300)
-      checkpoint()
+      // A challenge holds the queue: a newer task navigating the page away
+      // would re-arm it, and the user could never get through.
+      if (!challenged) checkpoint()
       const st = await MM.comicState()
       // Connection reset after the page started (late failure) → reload.
       if (st.errorDesc && isReset(st.errorDesc) && retries < MAX_RETRIES) {
@@ -284,17 +296,24 @@ async function ensure(url: string, needContent: boolean, force = false): Promise
         if (Date.now() - start > 30000) break
         continue
       }
-      if (p.challenge && !(await hasClearance(url))) {
-        // Still being challenged and no clearance cookie yet → let the user solve.
-        if (!shown) {
+      challenged = p.challenge
+      if (p.challenge) {
+        // Never reload during a challenge (that re-arms it). With a valid
+        // clearance the interstitial passes on its own in a few seconds;
+        // without one, or if it lingers (stale / rejected clearance — the old
+        // check skipped the overlay then, and the stall reload below looped),
+        // the user has to solve it.
+        if (!challengeSince) challengeSince = Date.now()
+        if (!shown && (Date.now() - challengeSince > 5000 || !(await hasClearance(url)))) {
           shown = true
+          challengeSince = Date.now()
           await MM.comicShow({ title: '사람 확인을 완료해 주세요' })
           onChallenge?.(true) // tell the app to show the "인증 필요" banner
           status('사이트 인증 대기 중 — 열린 화면에서 인증을 마쳐 주세요')
-        } else if (!st.visible) {
+        } else if (shown && !st.visible) {
           break // the user closed the overlay → give up on this load
         }
-        if (Date.now() - start > 180000) break // give up after 3 min
+        if (shown && Date.now() - challengeSince > 180000) break // give up after 3 min
         continue
       }
       if (p.ready) {
